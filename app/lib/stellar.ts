@@ -54,3 +54,61 @@ export async function getXlmBalance(publicKey: string) {
 
   return nativeBalance?.balance ?? "0";
 }
+
+export async function fundTestnetAccount(publicKey: string) {
+  if (!isValidAccountAddress(publicKey)) {
+    throw new Error("Connect a valid Stellar testnet account first.");
+  }
+
+  const response = await fetch(
+    `https://friendbot.stellar.org?addr=${encodeURIComponent(publicKey)}`,
+  );
+
+  if (!response.ok) {
+    throw new Error("Friendbot could not fund this account. It may already be funded.");
+  }
+
+  return response.json() as Promise<{ hash?: string }>;
+}
+
+export async function buildPaymentXdr({
+  source,
+  destination,
+  amount,
+}: {
+  source: string;
+  destination: string;
+  amount: string;
+}) {
+  if (!isValidAccountAddress(source)) {
+    throw new Error("Connect a valid source wallet.");
+  }
+
+  if (!isValidAccountAddress(destination)) {
+    throw new Error("Enter a valid Stellar destination address.");
+  }
+
+  const sourceAccount = await server.loadAccount(source);
+
+  const tx = new StellarSdk.TransactionBuilder(sourceAccount, {
+    fee: StellarSdk.BASE_FEE,
+    networkPassphrase: NETWORK,
+  })
+    .addOperation(
+      StellarSdk.Operation.payment({
+        destination,
+        asset: StellarSdk.Asset.native(),
+        amount: normalizeAmount(amount),
+      }),
+    )
+    .setTimeout(60)
+    .build();
+
+  return tx.toXDR();
+}
+
+export async function submitSignedXdr(signedTxXdr: string) {
+  const tx = StellarSdk.TransactionBuilder.fromXDR(signedTxXdr, NETWORK);
+
+  return server.submitTransaction(tx);
+}
