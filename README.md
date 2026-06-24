@@ -1,15 +1,31 @@
-## Wallet Integration
+# Stellar Payflow
 
-This project uses Stellar Wallets Kit as the wallet SDK layer.
+Stellar Payflow is a Stellar Testnet dApp for connecting wallets, funding testnet accounts, reading balances, and sending signed XLM payments.
 
-For the Level 1 White Belt requirement, the app configures the SDK with FreighterModule and uses Stellar Testnet.
+## Features
 
-Wallet flow:
+- Multi-wallet connection through Stellar Wallets Kit.
+- Freighter-compatible Stellar Testnet flow.
+- Wallet disconnect and live account state reset.
+- Friendbot testnet funding for connected accounts.
+- XLM balance loading from Horizon.
+- Signed XLM payment submission on Stellar Testnet.
+- Transaction status states: idle, pending, success, and error.
 
-1. User connects Freighter through Stellar Wallets Kit.
-2. App fetches the connected public address.
-3. App loads the account balance from Stellar Testnet Horizon.
-4. App builds a payment transaction.
-5. User signs the transaction through the wallet SDK.
-6. App submits the signed transaction to Stellar Testnet.
-7. App displays success/failure feedback and transaction hash.
+## Local Setup
+
+```bash
+pnpm install
+pnpm dev
+```
+
+Open `http://localhost:3000`.
+
+## Verification
+
+```bash
+pnpm exec tsc --noEmit
+pnpm test
+pnpm lint
+pnpm build
+```
