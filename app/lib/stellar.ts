@@ -1,12 +1,51 @@
 import * as StellarSdk from "@stellar/stellar-sdk";
 
-export const server = new StellarSdk.Horizon.Server(
-  "https://horizon-testnet.stellar.org",
-);
-
+export const HORIZON_TESTNET = "https://horizon-testnet.stellar.org";
+export const SOROBAN_TESTNET_RPC = "https://soroban-testnet.stellar.org";
 export const NETWORK = StellarSdk.Networks.TESTNET;
 
+export const server = new StellarSdk.Horizon.Server(
+  HORIZON_TESTNET,
+);
+
+export const rpcServer = new StellarSdk.rpc.Server(SOROBAN_TESTNET_RPC);
+
+export function isValidAccountAddress(address: string) {
+  return StellarSdk.StrKey.isValidEd25519PublicKey(address.trim());
+}
+
+export function isValidContractAddress(contractId: string) {
+  return StellarSdk.StrKey.isValidContract(contractId.trim());
+}
+
+export function shortAddress(address: string, lead = 6, tail = 6) {
+  if (!address) return "";
+  return `${address.slice(0, lead)}...${address.slice(-tail)}`;
+}
+
+export function normalizeAmount(amount: string) {
+  const parsed = Number(amount);
+
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    throw new Error("Enter a valid positive XLM amount.");
+  }
+
+  return parsed.toFixed(7).replace(/\.?0+$/, "");
+}
+
+export function xlmToStroops(amount: string) {
+  const normalized = normalizeAmount(amount);
+  const [whole, fraction = ""] = normalized.split(".");
+  const paddedFraction = fraction.padEnd(7, "0").slice(0, 7);
+
+  return BigInt(whole) * BigInt(10_000_000) + BigInt(paddedFraction || "0");
+}
+
 export async function getXlmBalance(publicKey: string) {
+  if (!isValidAccountAddress(publicKey)) {
+    throw new Error("The connected wallet address is not a valid Stellar public key.");
+  }
+
   const account = await server.loadAccount(publicKey);
 
   const nativeBalance = account.balances.find(
@@ -14,38 +53,4 @@ export async function getXlmBalance(publicKey: string) {
   );
 
   return nativeBalance?.balance ?? "0";
-}
-
-export async function buildPaymentXdr({
-  source,
-  destination,
-  amount,
-}: {
-  source: string;
-  destination: string;
-  amount: string;
-}) {
-  const sourceAccount = await server.loadAccount(source);
-
-  const tx = new StellarSdk.TransactionBuilder(sourceAccount, {
-    fee: StellarSdk.BASE_FEE,
-    networkPassphrase: NETWORK,
-  })
-    .addOperation(
-      StellarSdk.Operation.payment({
-        destination,
-        asset: StellarSdk.Asset.native(),
-        amount,
-      }),
-    )
-    .setTimeout(60)
-    .build();
-
-  return tx.toXDR();
-}
-
-export async function submitSignedXdr(signedTxXdr: string) {
-  const tx = StellarSdk.TransactionBuilder.fromXDR(signedTxXdr, NETWORK);
-
-  return server.submitTransaction(tx);
 }
