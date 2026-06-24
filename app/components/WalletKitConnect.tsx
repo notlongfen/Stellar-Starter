@@ -1,3 +1,4 @@
+// app/components/WalletKitConnect.tsx
 "use client";
 
 import { useEffect, useRef } from "react";
@@ -8,6 +9,7 @@ import {
   KitEventType,
   SwkAppDarkTheme,
 } from "@creit-tech/stellar-wallets-kit/types";
+import { ButtonMode } from "@creit-tech/stellar-wallets-kit/components";
 
 let kitStarted = false;
 
@@ -34,12 +36,25 @@ export default function WalletKitConnect({
 
     if (!kitStarted) {
       StellarWalletsKit.init({
-        theme: SwkAppDarkTheme,
         network: Networks.TESTNET,
         modules: defaultModules(),
+        theme: {
+          ...SwkAppDarkTheme,
+          background: "#07110f",
+          "background-secondary": "#0f1f1b",
+          "foreground-strong": "#f8fff9",
+          foreground: "#e7f7ed",
+          "foreground-secondary": "#9fb4aa",
+          primary: "#b8f34d",
+          "primary-foreground": "#07110f",
+          border: "rgba(199, 255, 102, 0.18)",
+          shadow: "0 28px 90px rgba(0,0,0,0.55)",
+          "border-radius": "1rem",
+          "font-family": "Inter, ui-sans-serif, system-ui, sans-serif",
+        },
         authModal: {
           showInstallLabel: true,
-          hideUnsupportedWallets: false,
+          hideUnsupportedWallets: true,
         },
       });
 
@@ -48,7 +63,11 @@ export default function WalletKitConnect({
 
     buttonRef.current.innerHTML = "";
 
-    StellarWalletsKit.createButton(buttonRef.current);
+    StellarWalletsKit.createButton(buttonRef.current, {
+      mode: ButtonMode.free,
+      classes:
+        "wallet-kit-cta rounded-full bg-lime-300 px-5 py-3 font-semibold text-emerald-950 transition hover:bg-white",
+    });
 
     const unsubscribeState = StellarWalletsKit.on(
       KitEventType.STATE_UPDATED,
