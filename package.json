@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "node --no-warnings --experimental-strip-types app/lib/stellar.test.ts"
   },
   "dependencies": {
     "@creit-tech/stellar-wallets-kit": "jsr:^2.3.0",
