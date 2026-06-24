@@ -10,6 +10,22 @@ export const server = new StellarSdk.Horizon.Server(
 
 export const rpcServer = new StellarSdk.rpc.Server(SOROBAN_TESTNET_RPC);
 
+export type PaymentRecord = {
+  id: string;
+  hash: string;
+  createdAt: string;
+  amount: string;
+  from: string;
+  to: string;
+};
+
+export type ContractEventRecord = {
+  id: string;
+  ledger: number;
+  topic: string;
+  value: string;
+};
+
 export function isValidAccountAddress(address: string) {
   return StellarSdk.StrKey.isValidEd25519PublicKey(address.trim());
 }
@@ -113,14 +129,20 @@ export async function submitSignedXdr(signedTxXdr: string) {
   return server.submitTransaction(tx);
 }
 
-export type PaymentRecord = {
-  id: string;
-  hash: string;
-  createdAt: string;
-  amount: string;
-  from: string;
-  to: string;
-};
+export async function submitSignedSorobanXdr(signedTxXdr: string) {
+  const tx = StellarSdk.TransactionBuilder.fromXDR(signedTxXdr, NETWORK);
+  const sent = await rpcServer.sendTransaction(tx);
+
+  if (sent.status === "ERROR") {
+    throw new Error(sent.errorResult?.toString() ?? "Contract transaction failed.");
+  }
+
+  if (sent.status === "PENDING") {
+    return rpcServer.pollTransaction(sent.hash);
+  }
+
+  return sent;
+}
 
 export async function getRecentPayments(publicKey: string) {
   if (!isValidAccountAddress(publicKey)) return [];
@@ -147,13 +169,6 @@ export async function getRecentPayments(publicKey: string) {
       } satisfies PaymentRecord;
     });
 }
-
-export type ContractEventRecord = {
-  id: string;
-  ledger: number;
-  topic: string;
-  value: string;
-};
 
 export async function getRpcSnapshot() {
   const [health, latestLedger, network] = await Promise.all([
@@ -213,4 +228,50 @@ export async function getContractEvents(contractId: string) {
       value,
     } satisfies ContractEventRecord;
   });
+}
+
+export async function buildSacTransferXdr({
+  source,
+  contractId,
+  destination,
+  amount,
+}: {
+  source: string;
+  contractId: string;
+  destination: string;
+  amount: string;
+}) {
+  if (!isValidAccountAddress(source)) {
+    throw new Error("Connect a valid source wallet.");
+  }
+
+  if (!isValidAccountAddress(destination)) {
+    throw new Error("Enter a valid Stellar destination address.");
+  }
+
+  if (!isValidContractAddress(contractId)) {
+    throw new Error("Enter a valid Stellar Asset Contract address.");
+  }
+
+  const sourceAccount = await rpcServer.getAccount(source);
+  const assetContract = new StellarSdk.Contract(contractId.trim());
+  const rawTransaction = new StellarSdk.TransactionBuilder(sourceAccount, {
+    fee: StellarSdk.BASE_FEE,
+    networkPassphrase: NETWORK,
+  })
+    .addOperation(
+      assetContract.call(
+        "transfer",
+        StellarSdk.Address.fromString(source).toScVal(),
+        StellarSdk.Address.fromString(destination.trim()).toScVal(),
+        StellarSdk.nativeToScVal(xlmToStroops(amount), { type: "i128" }),
+      ),
+    )
+    .setTimeout(60)
+    .build();
+
+  const preparedTransaction =
+    await rpcServer.prepareTransaction(rawTransaction);
+
+  return preparedTransaction.toXDR();
 }
