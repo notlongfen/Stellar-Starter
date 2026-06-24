@@ -700,6 +700,58 @@ export default function Home() {
               </div>
             </section>
 
+            <section className="rounded-3xl border border-white/10 bg-[#0b1714]/72 p-5 backdrop-blur-xl sm:p-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-[0.18em] text-lime-100/55">
+                  Activity
+                </p>
+                <h2 className="mt-2 text-xl font-semibold">Recent payments</h2>
+              </div>
+              <a
+                href={publicKey ? `https://stellar.expert/explorer/testnet/account/${publicKey}` : HORIZON_TESTNET}
+                target="_blank"
+                rel="noreferrer"
+                className="rounded-2xl border border-white/12 px-4 py-2 text-sm text-emerald-50 transition hover:bg-white/10"
+              >
+                Explorer
+              </a>
+            </div>
+
+            <div className="mt-5 overflow-hidden rounded-3xl border border-white/10">
+              {activity.length ? (
+                activity.map((payment) => (
+                  <div
+                    key={payment.id}
+                    className="grid gap-3 border-b border-white/10 bg-black/18 p-4 last:border-b-0 md:grid-cols-[1fr_auto]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-mono text-xs text-emerald-100/55">
+                        {shortAddress(payment.from)} to {shortAddress(payment.to)}
+                      </p>
+                      <p className="mt-1 text-sm text-white">{formatDate(payment.createdAt)}</p>
+                    </div>
+                    <div className="text-left md:text-right">
+                      <p className="font-semibold text-lime-100">{formatXlm(payment.amount)} XLM</p>
+                      <a
+                        href={`https://stellar.expert/explorer/testnet/tx/${payment.hash}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-mono text-xs text-emerald-100/45 hover:text-white"
+                      >
+                        {shortAddress(payment.hash, 8, 8)}
+                      </a>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="p-5 text-sm text-emerald-100/55">
+                  Payment history appears after the connected account has testnet activity.
+                </p>
+              )}
+            </div>
+          </section>
+
           </section>
         </section>
       </section>
