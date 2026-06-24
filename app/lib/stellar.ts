@@ -147,3 +147,70 @@ export async function getRecentPayments(publicKey: string) {
       } satisfies PaymentRecord;
     });
 }
+
+export type ContractEventRecord = {
+  id: string;
+  ledger: number;
+  topic: string;
+  value: string;
+};
+
+export async function getRpcSnapshot() {
+  const [health, latestLedger, network] = await Promise.all([
+    rpcServer.getHealth(),
+    rpcServer.getLatestLedger(),
+    rpcServer.getNetwork(),
+  ]);
+
+  return {
+    health: health.status,
+    ledger: latestLedger.sequence,
+    networkPassphrase: network.passphrase,
+  };
+}
+
+export async function getContractEvents(contractId: string) {
+  if (!isValidContractAddress(contractId)) {
+    throw new Error("Enter a valid deployed Stellar contract address.");
+  }
+
+  const latestLedger = await rpcServer.getLatestLedger();
+  const startLedger = Math.max(1, latestLedger.sequence - 2_000);
+  const response = await rpcServer.getEvents({
+    startLedger,
+    filters: [
+      {
+        type: "contract",
+        contractIds: [contractId.trim()],
+      },
+    ],
+    limit: 8,
+  });
+
+  return response.events.map((event) => {
+    const topic = event.topic
+      .map((item) => {
+        try {
+          return JSON.stringify(StellarSdk.scValToNative(item));
+        } catch {
+          return item.toXDR("base64");
+        }
+      })
+      .join(" / ");
+
+    let value = "";
+
+    try {
+      value = JSON.stringify(StellarSdk.scValToNative(event.value));
+    } catch {
+      value = event.value.toXDR("base64");
+    }
+
+    return {
+      id: event.id,
+      ledger: event.ledger,
+      topic,
+      value,
+    } satisfies ContractEventRecord;
+  });
+}
