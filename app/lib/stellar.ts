@@ -112,3 +112,38 @@ export async function submitSignedXdr(signedTxXdr: string) {
 
   return server.submitTransaction(tx);
 }
+
+export type PaymentRecord = {
+  id: string;
+  hash: string;
+  createdAt: string;
+  amount: string;
+  from: string;
+  to: string;
+};
+
+export async function getRecentPayments(publicKey: string) {
+  if (!isValidAccountAddress(publicKey)) return [];
+
+  const records = await server
+    .payments()
+    .forAccount(publicKey)
+    .order("desc")
+    .limit(8)
+    .call();
+
+  return records.records
+    .filter((record) => record.type === "payment")
+    .map((record) => {
+      const payment = record as StellarSdk.Horizon.HorizonApi.PaymentOperationResponse;
+
+      return {
+        id: payment.id,
+        hash: payment.transaction_hash,
+        createdAt: payment.created_at,
+        amount: payment.amount,
+        from: payment.from,
+        to: payment.to,
+      } satisfies PaymentRecord;
+    });
+}
