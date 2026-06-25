@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  DEFAULT_PAYMENT_TRACKER_CONTRACT_ID,
   isValidAccountAddress,
   isValidContractAddress,
   normalizeAmount,
@@ -22,6 +23,10 @@ test("validates Stellar account addresses", () => {
 test("validates Stellar contract addresses", () => {
   assert.equal(isValidContractAddress(TEST_CONTRACT), true);
   assert.equal(isValidContractAddress(TEST_ACCOUNT), false);
+});
+
+test("ships a valid default Payment Tracker contract", () => {
+  assert.equal(isValidContractAddress(DEFAULT_PAYMENT_TRACKER_CONTRACT_ID), true);
 });
 
 test("normalizes positive XLM amounts", () => {

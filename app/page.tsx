@@ -6,7 +6,8 @@ import type { ISupportedWallet } from "@creit-tech/stellar-wallets-kit/types";
 
 import {
   buildPaymentXdr,
-  buildSacTransferXdr,
+  buildPaymentTrackerRecordXdr,
+  DEFAULT_PAYMENT_TRACKER_CONTRACT_ID,
   fundTestnetAccount,
   getContractEvents,
   getRecentPayments,
@@ -16,10 +17,12 @@ import {
   isValidAccountAddress,
   isValidContractAddress,
   NETWORK,
+  readPaymentTrackerStats,
   shortAddress,
   submitSignedSorobanXdr,
   submitSignedXdr,
   type ContractEventRecord,
+  type PaymentTrackerStats,
   type PaymentRecord,
 } from "./lib/stellar";
 import { disconnectWallet, initWalletKit, signWithWallet } from "./lib/wallet-kit";
@@ -99,7 +102,8 @@ export default function Home() {
   const [balance, setBalance] = useState("");
   const [destination, setDestination] = useState("");
   const [amount, setAmount] = useState("1");
-  const [contractId, setContractId] = useState("");
+  const [contractId, setContractId] = useState(DEFAULT_PAYMENT_TRACKER_CONTRACT_ID);
+  const [contractMemo, setContractMemo] = useState("yellow belt payment");
   const [sendMode, setSendMode] = useState<SendMode>("xlm");
   const [status, setStatus] = useState<TxStatus>("idle");
   const [message, setMessage] = useState("Connect a wallet to start on testnet.");
@@ -108,6 +112,7 @@ export default function Home() {
   const [walletOptions, setWalletOptions] = useState<ISupportedWallet[]>([]);
   const [activity, setActivity] = useState<PaymentRecord[]>([]);
   const [events, setEvents] = useState<ContractEventRecord[]>([]);
+  const [trackerStats, setTrackerStats] = useState<PaymentTrackerStats | null>(null);
   const [rpcSnapshot, setRpcSnapshot] = useState<RpcSnapshot | null>(null);
 
   const isConnected = Boolean(publicKey);
@@ -130,6 +135,16 @@ export default function Home() {
   const refreshRpc = useCallback(async () => {
     const snapshot = await getRpcSnapshot();
     setRpcSnapshot(snapshot);
+  }, []);
+
+  const refreshTrackerStats = useCallback(async (address: string, targetContractId: string) => {
+    if (!isValidContractAddress(targetContractId)) return;
+
+    const stats = await readPaymentTrackerStats({
+      source: address,
+      contractId: targetContractId,
+    });
+    setTrackerStats(stats);
   }, []);
 
   useEffect(() => {
@@ -177,7 +192,12 @@ export default function Home() {
     setMessage("Wallet connected. Loading testnet account data...");
 
     try {
-      await Promise.all([refreshBalance(address), refreshActivity(address), refreshRpc()]);
+      await Promise.all([
+        refreshBalance(address),
+        refreshActivity(address),
+        refreshRpc(),
+        refreshTrackerStats(address, contractId),
+      ]);
       setStatus("idle");
       setMessage("Wallet connected on Stellar Testnet.");
     } catch (error) {
@@ -250,7 +270,10 @@ export default function Home() {
     try {
       await Promise.all([refreshBalance(publicKey), refreshActivity(publicKey), refreshRpc()]);
       if (isValidContractAddress(contractId)) {
-        const latestEvents = await getContractEvents(contractId);
+        const [latestEvents] = await Promise.all([
+          getContractEvents(contractId),
+          refreshTrackerStats(publicKey, contractId),
+        ]);
         setEvents(latestEvents);
       }
       setStatus("idle");
@@ -305,7 +328,7 @@ export default function Home() {
     setStatus("pending");
     setMessage(
       sendMode === "contract"
-        ? "Preparing Stellar Asset Contract transfer..."
+        ? "Preparing Payment Tracker contract call..."
         : "Building Stellar payment transaction...",
     );
     setTxHash("");
@@ -314,11 +337,12 @@ export default function Home() {
     try {
       const xdr =
         sendMode === "contract"
-          ? await buildSacTransferXdr({
+          ? await buildPaymentTrackerRecordXdr({
               source: publicKey,
               destination,
               amount,
               contractId,
+              memo: contractMemo,
             })
           : await buildPaymentXdr({
               source: publicKey,
@@ -331,7 +355,7 @@ export default function Home() {
 
       setMessage(
         sendMode === "contract"
-          ? "Submitting contract transaction to Stellar RPC..."
+          ? "Submitting Payment Tracker contract call to Stellar RPC..."
           : "Submitting payment to Horizon...",
       );
 
@@ -345,14 +369,18 @@ export default function Home() {
       await Promise.all([refreshBalance(publicKey), refreshActivity(publicKey), refreshRpc()]);
 
       if (sendMode === "contract" && isValidContractAddress(contractId)) {
-        setEvents(await getContractEvents(contractId));
+        const [latestEvents] = await Promise.all([
+          getContractEvents(contractId),
+          refreshTrackerStats(publicKey, contractId),
+        ]);
+        setEvents(latestEvents);
       }
 
       setStatus("success");
       setTxHash(hash);
       setMessage(
         sendMode === "contract"
-          ? "Contract transfer submitted and tracked."
+          ? "Payment Tracker contract call confirmed."
           : "XLM payment confirmed on Stellar Testnet.",
       );
     } catch (error) {
@@ -559,8 +587,8 @@ export default function Home() {
                 <h2 className="mt-2 text-3xl font-semibold">Transfer XLM</h2>
                 <p className="mt-2 max-w-xl text-sm leading-6 text-emerald-100/55">
                   Connect a wallet, paste a recipient address, enter an amount,
-                  and submit. Contract mode is available when you have a deployed
-                  Stellar Asset Contract address.
+                  and submit. Contract mode records the same payment intent in
+                  the deployed Payment Tracker Soroban contract.
                 </p>
               </div>
               <div className="grid grid-cols-2 rounded-2xl border border-white/10 bg-black/20 p-1 text-sm">
@@ -621,13 +649,25 @@ export default function Home() {
               {sendMode === "contract" && (
                 <label className="block">
                   <span className="text-sm text-emerald-50/72">
-                    Stellar Asset Contract address
+                    Payment Tracker contract address
                   </span>
                   <input
                     value={contractId}
                     onChange={(event) => setContractId(event.target.value.trim())}
                     placeholder="C..."
                     className="mt-2 w-full rounded-2xl border border-white/10 bg-black/25 px-4 py-4 font-mono text-sm text-white outline-none transition placeholder:text-emerald-100/25 focus:border-lime-300/55"
+                  />
+                </label>
+              )}
+
+              {sendMode === "contract" && (
+                <label className="block">
+                  <span className="text-sm text-emerald-50/72">Contract memo</span>
+                  <input
+                    value={contractMemo}
+                    onChange={(event) => setContractMemo(event.target.value)}
+                    placeholder="yellow belt payment"
+                    className="mt-2 w-full rounded-2xl border border-white/10 bg-black/25 px-4 py-4 text-sm text-white outline-none transition placeholder:text-emerald-100/25 focus:border-lime-300/55"
                   />
                 </label>
               )}
@@ -639,7 +679,7 @@ export default function Home() {
                 disabled={!isConnected || isPending}
                 className="rounded-2xl bg-lime-300 px-6 py-4 text-sm font-black uppercase tracking-[0.12em] text-emerald-950 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-45"
               >
-                {isPending ? "Processing" : sendMode === "contract" ? "Call contract" : "Send XLM"}
+                {isPending ? "Processing" : sendMode === "contract" ? "Record contract payment" : "Send XLM"}
               </button>
               <button
                 type="button"
@@ -693,10 +733,24 @@ export default function Home() {
                   ))
                 ) : (
                   <p className="rounded-2xl border border-dashed border-white/12 p-5 text-sm text-emerald-100/55">
-                    Add a deployed contract address in Contract mode, then sync
-                    events to show recent contract activity.
+                    The deployed Payment Tracker contract is prefilled. Sync
+                    events after a contract call to show recent activity.
                   </p>
                 )}
+              </div>
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/10 bg-black/18 p-4">
+                  <p className="text-xs text-emerald-100/45">Contract records</p>
+                  <p className="mt-2 text-2xl font-semibold text-lime-100">
+                    {trackerStats?.paymentCount ?? "0"}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-black/18 p-4">
+                  <p className="text-xs text-emerald-100/45">Tracked stroops</p>
+                  <p className="mt-2 text-2xl font-semibold text-white">
+                    {trackerStats?.totalAmount ?? "0"}
+                  </p>
+                </div>
               </div>
             </section>
 

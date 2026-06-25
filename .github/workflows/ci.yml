@@ -34,6 +34,12 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Contract tests
+        run: pnpm test:contract
+
       - name: Lint
         run: pnpm lint
 

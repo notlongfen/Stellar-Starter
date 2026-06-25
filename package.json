@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --no-warnings --experimental-strip-types app/lib/stellar.test.ts"
+    "test": "node --no-warnings --experimental-strip-types app/lib/stellar.test.ts",
+    "test:contract": "cargo test --manifest-path contracts/Cargo.toml",
+    "build:contract": "cd contracts && stellar contract build",
+    "test:all": "pnpm test && pnpm test:contract"
   },
   "dependencies": {
     "@creit-tech/stellar-wallets-kit": "jsr:^2.3.0",

@@ -3,6 +3,9 @@ import * as StellarSdk from "@stellar/stellar-sdk";
 export const HORIZON_TESTNET = "https://horizon-testnet.stellar.org";
 export const SOROBAN_TESTNET_RPC = "https://soroban-testnet.stellar.org";
 export const NETWORK = StellarSdk.Networks.TESTNET;
+export const DEFAULT_PAYMENT_TRACKER_CONTRACT_ID =
+  process.env.NEXT_PUBLIC_PAYMENT_TRACKER_CONTRACT_ID ??
+  "CAJSX5GZ6TYYDASWCQMX52BRUYA2GYTXMVXQIYMUF6AXQIBVWEPQRHOX";
 
 export const server = new StellarSdk.Horizon.Server(
   HORIZON_TESTNET,
@@ -24,6 +27,11 @@ export type ContractEventRecord = {
   ledger: number;
   topic: string;
   value: string;
+};
+
+export type PaymentTrackerStats = {
+  paymentCount: string;
+  totalAmount: string;
 };
 
 export function isValidAccountAddress(address: string) {
@@ -230,16 +238,72 @@ export async function getContractEvents(contractId: string) {
   });
 }
 
-export async function buildSacTransferXdr({
+async function simulateContractRead({
+  source,
+  contractId,
+  method,
+}: {
+  source: string;
+  contractId: string;
+  method: string;
+}) {
+  if (!isValidAccountAddress(source)) {
+    throw new Error("Connect a valid source wallet before reading contract state.");
+  }
+
+  if (!isValidContractAddress(contractId)) {
+    throw new Error("Enter a valid deployed Payment Tracker contract address.");
+  }
+
+  const sourceAccount = await rpcServer.getAccount(source);
+  const paymentTracker = new StellarSdk.Contract(contractId.trim());
+  const transaction = new StellarSdk.TransactionBuilder(sourceAccount, {
+    fee: StellarSdk.BASE_FEE,
+    networkPassphrase: NETWORK,
+  })
+    .addOperation(paymentTracker.call(method))
+    .setTimeout(60)
+    .build();
+
+  const simulation = await rpcServer.simulateTransaction(transaction);
+
+  if (!StellarSdk.rpc.Api.isSimulationSuccess(simulation) || !simulation.result) {
+    throw new Error(`Contract read failed for ${method}.`);
+  }
+
+  return StellarSdk.scValToNative(simulation.result.retval);
+}
+
+export async function readPaymentTrackerStats({
+  source,
+  contractId,
+}: {
+  source: string;
+  contractId: string;
+}): Promise<PaymentTrackerStats> {
+  const [paymentCount, totalAmount] = await Promise.all([
+    simulateContractRead({ source, contractId, method: "payment_count" }),
+    simulateContractRead({ source, contractId, method: "total_amount" }),
+  ]);
+
+  return {
+    paymentCount: paymentCount.toString(),
+    totalAmount: totalAmount.toString(),
+  };
+}
+
+export async function buildPaymentTrackerRecordXdr({
   source,
   contractId,
   destination,
   amount,
+  memo,
 }: {
   source: string;
   contractId: string;
   destination: string;
   amount: string;
+  memo: string;
 }) {
   if (!isValidAccountAddress(source)) {
     throw new Error("Connect a valid source wallet.");
@@ -250,21 +314,22 @@ export async function buildSacTransferXdr({
   }
 
   if (!isValidContractAddress(contractId)) {
-    throw new Error("Enter a valid Stellar Asset Contract address.");
+    throw new Error("Enter a valid Payment Tracker contract address.");
   }
 
   const sourceAccount = await rpcServer.getAccount(source);
-  const assetContract = new StellarSdk.Contract(contractId.trim());
+  const paymentTracker = new StellarSdk.Contract(contractId.trim());
   const rawTransaction = new StellarSdk.TransactionBuilder(sourceAccount, {
     fee: StellarSdk.BASE_FEE,
     networkPassphrase: NETWORK,
   })
     .addOperation(
-      assetContract.call(
-        "transfer",
+      paymentTracker.call(
+        "record_payment",
         StellarSdk.Address.fromString(source).toScVal(),
         StellarSdk.Address.fromString(destination.trim()).toScVal(),
         StellarSdk.nativeToScVal(xlmToStroops(amount), { type: "i128" }),
+        StellarSdk.nativeToScVal(memo.trim() || "payment", { type: "string" }),
       ),
     )
     .setTimeout(60)
