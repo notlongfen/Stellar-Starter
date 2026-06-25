@@ -1,0 +1,11 @@
+{
+  "network": "testnet",
+  "networkPassphrase": "Test SDF Network ; September 2015",
+  "contractName": "PaymentTracker",
+  "contractId": "CAJSX5GZ6TYYDASWCQMX52BRUYA2GYTXMVXQIYMUF6AXQIBVWEPQRHOX",
+  "wasmHash": "789baddc8e859eb4c51d428de1060e798872f6cadf8b5d0803c6b44968b65353",
+  "wasmUploadTransactionHash": "62c4881cb71f5cc30360f0e564314f25931c160e2b7ede240d25a8cb1f1a3fc8",
+  "contractDeployTransactionHash": "745e46ece09a855d4691224e5f7df496ce4e9a55f5149a1ce6b686ba897a46c4",
+  "contractCallTransactionHash": "1b06d6b2cda09392fc5a50ce3e4aa3d238bb103ff4050eaef2d78bc2f0ebb842",
+  "deployerPublicKey": "GAH7IEGCQC6STRPWW5SISBARCDOJSMKNTSZEHQECPBZK34ACQMRA36UW"
+}
